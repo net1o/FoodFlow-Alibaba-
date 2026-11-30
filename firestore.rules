@@ -1,0 +1,905 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // =========================================================================
+    // GLOBAL HELPER PRIMITIVES
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'dazzlingmushk@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function hasValidUserRecord() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRecord() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isBranchManagerOf(branchId) {
+      return hasValidUserRecord()
+        && userRecord().role == 'branch_manager'
+        && userRecord().branchId == branchId;
+    }
+
+    function isBranchStaffOf(branchId) {
+      return hasValidUserRecord()
+        && userRecord().role in ['branch_manager', 'kitchen_staff', 'waiter', 'rider']
+        && userRecord().branchId == branchId;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['id', 'name', 'currency', 'defaultTaxRate', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'currency',
+          'currencySymbol',
+          'city',
+          'country',
+          'defaultTaxRate',
+          'supportEmail',
+          'supportPhone',
+          'easypaisaNumber',
+          'easypaisaTitle',
+          'jazzcashNumber',
+          'jazzcashTitle',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.currency, 8)
+        && (!('currencySymbol' in data) || isOptionalString(data.currencySymbol, 12))
+        && (!('city' in data) || isOptionalString(data.city, 80))
+        && (!('country' in data) || isOptionalString(data.country, 80))
+        && data.defaultTaxRate is number && data.defaultTaxRate >= 0 && data.defaultTaxRate <= 0.5
+        && (!('supportEmail' in data) || isOptionalString(data.supportEmail, 160))
+        && (!('supportPhone' in data) || isOptionalString(data.supportPhone, 40))
+        && (!('easypaisaNumber' in data) || isOptionalString(data.easypaisaNumber, 40))
+        && (!('easypaisaTitle' in data) || isOptionalString(data.easypaisaTitle, 120))
+        && (!('jazzcashNumber' in data) || isOptionalString(data.jazzcashNumber, 40))
+        && (!('jazzcashTitle' in data) || isOptionalString(data.jazzcashTitle, 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'code', 'address', 'lat', 'lng', 'deliveryRadiusKm', 'baseDeliveryFee', 'perKmDeliveryFee', 'freeDeliveryThreshold', 'taxRate', 'isActive', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'code', 'address', 'phone', 'lat', 'lng', 'deliveryRadiusKm', 'baseDeliveryFee', 'perKmDeliveryFee', 'freeDeliveryThreshold', 'taxRate', 'isActive', 'openHours', 'managerUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.code, 24)
+        && isNonEmptyString(data.address, 240)
+        && data.lat is number && data.lng is number
+        && data.deliveryRadiusKm is number && data.deliveryRadiusKm > 0 && data.deliveryRadiusKm <= 100
+        && data.baseDeliveryFee is number && data.baseDeliveryFee >= 0
+        && data.perKmDeliveryFee is number && data.perKmDeliveryFee >= 0
+        && data.freeDeliveryThreshold is number && data.freeDeliveryThreshold >= 0
+        && data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 0.5
+        && data.isActive is bool
+        && (!('phone' in data) || isOptionalString(data.phone, 40))
+        && (!('openHours' in data) || isOptionalString(data.openHours, 80))
+        && (!('managerUid' in data) || isOptionalString(data.managerUid, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'orgId', 'branchId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.displayName, 120)
+        && data.role in ['customer', 'waiter', 'kitchen_staff', 'rider', 'branch_manager', 'super_admin']
+        && isValidId(data.orgId)
+        && (!('branchId' in data) || isOptionalString(data.branchId, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'addresses', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.email, 180)
+        && (!('phone' in data) || isOptionalString(data.phone, 40))
+        && (!('addresses' in data) || (data.addresses is list && data.addresses.size() <= 15 && (data.addresses.size() == 0 || data.addresses[0] is map)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'slug', 'sortOrder', 'isActive'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'slug', 'sortOrder', 'isActive'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isNonEmptyString(data.name, 80)
+        && isNonEmptyString(data.slug, 80)
+        && data.sortOrder is number
+        && data.isActive is bool;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'orgId', 'categoryId', 'name', 'basePrice', 'prepTimeMinutes', 'isAvailable', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'categoryId', 'name', 'description', 'basePrice', 'prepTimeMinutes', 'imageUrl', 'dietaryTag', 'isAvailable', 'isFeatured', 'variants', 'addons', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.categoryId)
+        && isNonEmptyString(data.name, 140)
+        && (!('description' in data) || isOptionalString(data.description, 500))
+        && data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 100000
+        && data.prepTimeMinutes is number && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 180
+        && (!('imageUrl' in data) || isOptionalString(data.imageUrl, 300))
+        && (!('dietaryTag' in data) || isOptionalString(data.dietaryTag, 40))
+        && data.isAvailable is bool
+        && (!('isFeatured' in data) || data.isFeatured is bool)
+        && (!('variants' in data) || (data.variants is list && data.variants.size() <= 10 && (data.variants.size() == 0 || data.variants[0] is map)))
+        && (!('addons' in data) || (data.addons is list && data.addons.size() <= 20 && (data.addons.size() == 0 || data.addons[0] is map)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'discountType', 'discountValue', 'minOrderAmount', 'isActive'])
+        && data.keys().hasOnly(['id', 'orgId', 'code', 'title', 'discountType', 'discountValue', 'minOrderAmount', 'maxDiscount', 'isActive'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isNonEmptyString(data.code, 32)
+        && (!('title' in data) || isOptionalString(data.title, 120))
+        && data.discountType in ['PERCENT', 'FIXED']
+        && data.discountValue is number && data.discountValue >= 0
+        && data.minOrderAmount is number && data.minOrderAmount >= 0
+        && (!('maxDiscount' in data) || (data.maxDiscount is number && data.maxDiscount >= 0))
+        && data.isActive is bool;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'orderNumber', 'orgId', 'branchId', 'customerId', 'orderType', 'status', 'items', 'subtotal', 'discountAmount', 'deliveryFee', 'taxAmount', 'totalAmount', 'paymentMethod', 'paymentStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'orgId', 'branchId', 'customerId', 'customerName', 'customerPhone', 'orderType', 'status', 'items', 'subtotal', 'discountAmount', 'deliveryFee', 'taxAmount', 'totalAmount', 'couponCode', 'paymentMethod', 'paymentStatus', 'paymentReference', 'paymentSenderPhone', 'deliveryAddress', 'deliveryLat', 'deliveryLng', 'specialInstructions', 'priority', 'kitchenWorkerId', 'riderId', 'prepTimeMinutes', 'rejectionReason', 'delayReason', 'codCollected', 'codDeposited', 'staffUids', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.orderNumber, 32)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.customerId)
+        && (!('customerName' in data) || isOptionalString(data.customerName, 120))
+        && (!('customerPhone' in data) || isOptionalString(data.customerPhone, 40))
+        && data.orderType in ['DELIVERY', 'PICKUP']
+        && data.status in ['NEW', 'BRANCH_ACCEPTED', 'KITCHEN_QUEUED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COLLECTED', 'REJECTED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discountAmount is number && data.discountAmount >= 0
+        && data.deliveryFee is number && data.deliveryFee >= 0
+        && data.taxAmount is number && data.taxAmount >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && (!('couponCode' in data) || isOptionalString(data.couponCode, 32))
+        && data.paymentMethod in ['COD', 'EASYPAISA', 'JAZZCASH', 'DIGITAL']
+        && data.paymentStatus in ['UNPAID', 'PENDING', 'PENDING_VERIFICATION', 'PAID', 'REFUND_PENDING', 'REFUNDED']
+        && (!('paymentReference' in data) || isOptionalString(data.paymentReference, 128))
+        && (!('paymentSenderPhone' in data) || isOptionalString(data.paymentSenderPhone, 40))
+        && (!('deliveryAddress' in data) || isOptionalString(data.deliveryAddress, 300))
+        && (!('deliveryLat' in data) || data.deliveryLat is number)
+        && (!('deliveryLng' in data) || data.deliveryLng is number)
+        && (!('specialInstructions' in data) || isOptionalString(data.specialInstructions, 400))
+        && (!('priority' in data) || data.priority in ['NORMAL', 'HIGH'])
+        && (!('kitchenWorkerId' in data) || isOptionalString(data.kitchenWorkerId, 128))
+        && (!('riderId' in data) || isOptionalString(data.riderId, 128))
+        && (!('prepTimeMinutes' in data) || (data.prepTimeMinutes is number && data.prepTimeMinutes >= 0))
+        && (!('rejectionReason' in data) || isOptionalString(data.rejectionReason, 240))
+        && (!('delayReason' in data) || isOptionalString(data.delayReason, 240))
+        && (!('codCollected' in data) || (data.codCollected is number && data.codCollected >= 0))
+        && (!('codDeposited' in data) || data.codDeposited is bool)
+        && (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 25 && (data.staffUids.size() == 0 || data.staffUids[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderHistory(data) {
+      return data.keys().hasAll(['id', 'orderId', 'fromStatus', 'toStatus', 'changedByUid', 'changedByRole', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orderId', 'customerId', 'fromStatus', 'toStatus', 'changedByUid', 'changedByRole', 'reason', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orderId)
+        && (!('customerId' in data) || isOptionalString(data.customerId, 128))
+        && isNonEmptyString(data.fromStatus, 40)
+        && isNonEmptyString(data.toStatus, 40)
+        && isValidId(data.changedByUid)
+        && isNonEmptyString(data.changedByRole, 40)
+        && (!('reason' in data) || isOptionalString(data.reason, 240))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderAssignment(data) {
+      return data.keys().hasAll(['id', 'orderId', 'branchId', 'assignmentType', 'workerId', 'status', 'assignedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orderId', 'branchId', 'assignmentType', 'workerId', 'workerName', 'status', 'reason', 'assignedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orderId)
+        && isValidId(data.branchId)
+        && data.assignmentType in ['KITCHEN', 'RIDER']
+        && isValidId(data.workerId)
+        && (!('workerName' in data) || isOptionalString(data.workerName, 120))
+        && data.status in ['ASSIGNED', 'ACCEPTED', 'REJECTED', 'COMPLETED', 'REASSIGNED']
+        && (!('reason' in data) || isOptionalString(data.reason, 240))
+        && isValidId(data.assignedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorker(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'fullName', 'role', 'isAvailable', 'activeTaskCount', 'baseShiftRate', 'perOrderIncentive'])
+        && data.keys().hasOnly(['id', 'uid', 'orgId', 'branchId', 'fullName', 'role', 'isAvailable', 'activeTaskCount', 'baseShiftRate', 'perOrderIncentive', 'lat', 'lng', 'phone'])
+        && isValidId(data.id)
+        && (!('uid' in data) || isOptionalString(data.uid, 128))
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isNonEmptyString(data.fullName, 120)
+        && data.role in ['waiter', 'kitchen_staff', 'rider', 'branch_manager']
+        && data.isAvailable is bool
+        && data.activeTaskCount is number && data.activeTaskCount >= 0
+        && data.baseShiftRate is number && data.baseShiftRate >= 0
+        && data.perOrderIncentive is number && data.perOrderIncentive >= 0
+        && (!('lat' in data) || data.lat is number)
+        && (!('lng' in data) || data.lng is number)
+        && (!('phone' in data) || isOptionalString(data.phone, 40));
+    }
+
+    function isValidWorkerShift(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'workerId', 'shiftDate', 'status'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'workerId', 'workerUid', 'shiftDate', 'startTime', 'endTime', 'status', 'clockInAt', 'clockOutAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.workerId)
+        && (!('workerUid' in data) || isOptionalString(data.workerUid, 128))
+        && isNonEmptyString(data.shiftDate, 20)
+        && (!('startTime' in data) || isOptionalString(data.startTime, 20))
+        && (!('endTime' in data) || isOptionalString(data.endTime, 20))
+        && data.status in ['SCHEDULED', 'CLOCKED_IN', 'COMPLETED', 'ABSENT']
+        && (!('clockInAt' in data) || data.clockInAt is timestamp)
+        && (!('clockOutAt' in data) || data.clockOutAt is timestamp);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'orderId', 'customerId', 'method', 'amount', 'status', 'idempotencyKey', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'orderId', 'customerId', 'method', 'amount', 'status', 'idempotencyKey', 'gatewayRef', 'senderPhone', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.orderId)
+        && isValidId(data.customerId)
+        && data.method in ['COD', 'EASYPAISA', 'JAZZCASH', 'DIGITAL']
+        && data.amount is number && data.amount >= 0
+        && data.status in ['PENDING', 'PENDING_VERIFICATION', 'VERIFIED', 'FAILED']
+        && isNonEmptyString(data.idempotencyKey, 128)
+        && (!('gatewayRef' in data) || isOptionalString(data.gatewayRef, 128))
+        && (!('senderPhone' in data) || isOptionalString(data.senderPhone, 40))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRefund(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'orderId', 'amount', 'reason', 'status', 'approvedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'orderId', 'paymentId', 'amount', 'reason', 'status', 'approvedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.orderId)
+        && (!('paymentId' in data) || isOptionalString(data.paymentId, 128))
+        && data.amount is number && data.amount >= 0
+        && isNonEmptyString(data.reason, 240)
+        && data.status in ['PENDING', 'PROCESSED']
+        && isValidId(data.approvedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkerEarning(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'workerId', 'type', 'amount', 'settled', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'workerId', 'workerUid', 'type', 'amount', 'orderId', 'description', 'settled', 'settlementId', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.workerId)
+        && (!('workerUid' in data) || isOptionalString(data.workerUid, 128))
+        && data.type in ['BASE_WAGE', 'SHIFT_WAGE', 'ORDER_INCENTIVE', 'TIP', 'BONUS', 'REVERSAL']
+        && data.amount is number
+        && (!('orderId' in data) || isOptionalString(data.orderId, 128))
+        && (!('description' in data) || isOptionalString(data.description, 200))
+        && data.settled is bool
+        && (!('settlementId' in data) || isOptionalString(data.settlementId, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkerAdvance(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'workerId', 'type', 'amount', 'reason', 'approvedByUid', 'settled', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'workerId', 'workerUid', 'type', 'amount', 'reason', 'approvedByUid', 'settled', 'settlementId', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.workerId)
+        && (!('workerUid' in data) || isOptionalString(data.workerUid, 128))
+        && data.type in ['ADVANCE', 'APPROVED_DEDUCTION']
+        && data.amount is number && data.amount >= 0
+        && isNonEmptyString(data.reason, 200)
+        && isValidId(data.approvedByUid)
+        && data.settled is bool
+        && (!('settlementId' in data) || isOptionalString(data.settlementId, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkerSettlement(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'workerId', 'periodStart', 'periodEnd', 'grossEarnings', 'totalAdvances', 'netPayable', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'workerId', 'workerUid', 'workerName', 'periodStart', 'periodEnd', 'grossEarnings', 'totalAdvances', 'netPayable', 'status', 'paidRef', 'approvedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.workerId)
+        && (!('workerUid' in data) || isOptionalString(data.workerUid, 128))
+        && (!('workerName' in data) || isOptionalString(data.workerName, 120))
+        && isNonEmptyString(data.periodStart, 20)
+        && isNonEmptyString(data.periodEnd, 20)
+        && data.grossEarnings is number
+        && data.totalAdvances is number
+        && data.netPayable is number
+        && data.status in ['DRAFT', 'APPROVED', 'PAID']
+        && (!('paidRef' in data) || isOptionalString(data.paidRef, 128))
+        && (!('approvedByUid' in data) || isOptionalString(data.approvedByUid, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCashReconciliation(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'businessDate', 'expectedCash', 'countedCash', 'variance', 'digitalTotal', 'refundTotal', 'expensesTotal', 'closingBalance', 'closedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'businessDate', 'expectedCash', 'countedCash', 'variance', 'digitalTotal', 'refundTotal', 'expensesTotal', 'closingBalance', 'closedByUid', 'notes', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isNonEmptyString(data.businessDate, 20)
+        && data.expectedCash is number
+        && data.countedCash is number
+        && data.variance is number
+        && data.digitalTotal is number
+        && data.refundTotal is number
+        && data.expensesTotal is number
+        && data.closingBalance is number
+        && isValidId(data.closedByUid)
+        && (!('notes' in data) || isOptionalString(data.notes, 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBranchExpense(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'category', 'amount', 'recordedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'category', 'description', 'amount', 'recordedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isNonEmptyString(data.category, 80)
+        && (!('description' in data) || isOptionalString(data.description, 240))
+        && data.amount is number && data.amount >= 0
+        && isValidId(data.recordedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIngredient(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'unit', 'unitCost', 'reorderPoint'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'unit', 'unitCost', 'reorderPoint'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isNonEmptyString(data.name, 120)
+        && isNonEmptyString(data.unit, 32)
+        && data.unitCost is number && data.unitCost >= 0
+        && data.reorderPoint is number && data.reorderPoint >= 0;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'phone'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'contactName', 'phone', 'email', 'leadTimeDays'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isNonEmptyString(data.name, 120)
+        && (!('contactName' in data) || isOptionalString(data.contactName, 120))
+        && isNonEmptyString(data.phone, 40)
+        && (!('email' in data) || isOptionalString(data.email, 160))
+        && (!('leadTimeDays' in data) || (data.leadTimeDays is number && data.leadTimeDays >= 0));
+    }
+
+    function isValidRecipe(data) {
+      return data.keys().hasAll(['id', 'orgId', 'productId', 'items'])
+        && data.keys().hasOnly(['id', 'orgId', 'productId', 'items'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.productId)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 25 && data.items[0] is map;
+    }
+
+    function isValidBranchInventory(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'ingredientId', 'quantityOnHand', 'reorderPoint', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'ingredientId', 'ingredientName', 'unit', 'quantityOnHand', 'reorderPoint', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.ingredientId)
+        && (!('ingredientName' in data) || isOptionalString(data.ingredientName, 120))
+        && (!('unit' in data) || isOptionalString(data.unit, 32))
+        && data.quantityOnHand is number && data.quantityOnHand >= 0
+        && data.reorderPoint is number && data.reorderPoint >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryTransaction(data) {
+      return data.keys().hasAll(['id', 'orgId', 'branchId', 'ingredientId', 'type', 'quantityDelta', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'ingredientId', 'type', 'quantityDelta', 'referenceId', 'notes', 'actorUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.branchId)
+        && isValidId(data.ingredientId)
+        && data.type in ['PURCHASE_RECEIPT', 'RECIPE_DEDUCTION', 'REVERSAL_RESTOCK', 'TRANSFER_IN', 'TRANSFER_OUT', 'WASTAGE', 'RECONCILIATION_ADJ']
+        && data.quantityDelta is number
+        && (!('referenceId' in data) || isOptionalString(data.referenceId, 128))
+        && (!('notes' in data) || isOptionalString(data.notes, 240))
+        && isValidId(data.actorUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'orgId', 'actorUid', 'action', 'entityType', 'entityId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && (!('branchId' in data) || isOptionalString(data.branchId, 128))
+        && isValidId(data.actorUid)
+        && (!('actorEmail' in data) || isOptionalString(data.actorEmail, 160))
+        && (!('actorRole' in data) || isOptionalString(data.actorRole, 40))
+        && isNonEmptyString(data.action, 80)
+        && isNonEmptyString(data.entityType, 60)
+        && isValidId(data.entityId)
+        && (!('details' in data) || isOptionalString(data.details, 400))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'orgId', 'title', 'body', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'targetUid', 'title', 'body', 'type', 'isRead', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && (!('branchId' in data) || isOptionalString(data.branchId, 128))
+        && (!('targetUid' in data) || isOptionalString(data.targetUid, 128))
+        && isNonEmptyString(data.title, 140)
+        && isNonEmptyString(data.body, 320)
+        && (!('type' in data) || isOptionalString(data.type, 40))
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isBootstrappedAdmin();
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId);
+      allow list: if true;
+      allow create: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /branches/{branchId} {
+      allow get: if isValidId(branchId);
+      allow list: if true;
+      allow create: if isValidId(branchId) && isAdmin() && isValidBranch(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(branchId) && isAdmin() && isValidBranch(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(branchId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (isOwner(userId) && incoming().role == 'customer')
+        );
+      allow update: if isValidId(userId)
+        && isValidUserPublic(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isBootstrappedAdmin();
+        allow create: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin()) && isValidUserPrivate(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin()) && isValidUserPrivate(incoming()) && incoming().uid == existing().uid && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /menuCategories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if true;
+      allow create, update: if isValidId(couponId) && isAdmin() && isValidCoupon(incoming());
+      allow delete: if isValidId(couponId) && isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerifiedUser() && (
+        isAdmin() ||
+        existing().customerId == request.auth.uid ||
+        isBranchStaffOf(existing().branchId)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.kitchenWorkerId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        (resource.data.staffUids is list && request.auth.uid in resource.data.staffUids)
+      );
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && (incoming().customerId == request.auth.uid || isAdmin())
+        && (incoming().status == 'NEW' || isAdmin())
+        && incoming().paymentStatus in ['UNPAID', 'PENDING', 'PENDING_VERIFICATION', 'PAID']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/branches/$(incoming().branchId));
+
+      allow update: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().branchId == existing().branchId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            !(existing().status in ['DELIVERED', 'COLLECTED', 'REJECTED', 'CANCELLED', 'REFUNDED']) && (
+              // Action: Customer cancel while NEW
+              (existing().customerId == request.auth.uid
+                && existing().status == 'NEW'
+                && incoming().status == 'CANCELLED'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              // Action: Branch Manager / Staff lifecycle, wallet verification & assignment updates
+              (isBranchStaffOf(existing().branchId)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'kitchenWorkerId', 'riderId', 'rejectionReason', 'delayReason', 'priority', 'codCollected', 'codDeposited', 'paymentStatus', 'paymentReference', 'paymentSenderPhone', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /statusHistory/{historyId} {
+        allow get: if isValidId(orderId) && isValidId(historyId) && isVerifiedUser() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/orders/$(orderId)).data.customerId == request.auth.uid ||
+          isBranchStaffOf(get(/databases/$(database)/documents/orders/$(orderId)).data.branchId)
+        );
+        allow list: if isVerifiedUser() && (
+          isBootstrappedAdmin() ||
+          resource.data.changedByUid == request.auth.uid ||
+          resource.data.customerId == request.auth.uid
+        );
+        allow create: if isValidId(orderId) && isValidId(historyId)
+          && isVerifiedUser()
+          && isValidOrderHistory(incoming())
+          && incoming().orderId == orderId
+          && incoming().changedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+        allow update, delete: if false;
+      }
+
+      match /assignments/{assignmentId} {
+        allow get: if isValidId(orderId) && isValidId(assignmentId) && isVerifiedUser() && (
+          isAdmin() || isBranchStaffOf(existing().branchId)
+        );
+        allow list: if isVerifiedUser() && (
+          isBootstrappedAdmin() || resource.data.workerId == request.auth.uid
+        );
+        allow create: if isValidId(orderId) && isValidId(assignmentId)
+          && isVerifiedUser()
+          && isValidOrderAssignment(incoming())
+          && incoming().orderId == orderId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId))
+          && (isAdmin() || isBranchManagerOf(incoming().branchId));
+        allow update: if isValidId(orderId) && isValidId(assignmentId)
+          && isVerifiedUser()
+          && isValidOrderAssignment(incoming())
+          && incoming().orderId == existing().orderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            isBranchManagerOf(existing().branchId) ||
+            (isBranchStaffOf(existing().branchId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reason', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /workers/{workerId} {
+      allow get: if isValidId(workerId) && isVerifiedUser() && (
+        isAdmin() || existing().uid == request.auth.uid || isBranchStaffOf(existing().branchId)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.uid == request.auth.uid
+      );
+      allow create, update: if isValidId(workerId) && isVerifiedUser() && isValidWorker(incoming()) && (
+        isAdmin() || isBranchManagerOf(incoming().branchId) || (
+          existing().uid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'lat', 'lng'])
+        )
+      );
+      allow delete: if isValidId(workerId) && isAdmin();
+    }
+
+    match /workerShifts/{shiftId} {
+      allow get: if isValidId(shiftId) && isVerifiedUser() && (
+        isAdmin() || existing().workerUid == request.auth.uid || isBranchManagerOf(existing().branchId)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.workerUid == request.auth.uid
+      );
+      allow create: if isValidId(shiftId) && isVerifiedUser() && isValidWorkerShift(incoming()) && (isAdmin() || isBranchManagerOf(incoming().branchId));
+      allow update: if isValidId(shiftId) && isVerifiedUser() && isValidWorkerShift(incoming()) && (
+        isAdmin() ||
+        isBranchManagerOf(existing().branchId) ||
+        (existing().workerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clockInAt', 'clockOutAt']))
+      );
+      allow delete: if isValidId(shiftId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isVerifiedUser() && (
+        isAdmin() || existing().customerId == request.auth.uid || isBranchManagerOf(existing().branchId)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.customerId == request.auth.uid
+      );
+      allow create: if isValidId(paymentId)
+        && isVerifiedUser()
+        && isValidPayment(incoming())
+        && (incoming().customerId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isValidId(paymentId)
+        && isVerifiedUser()
+        && isValidPayment(incoming())
+        && (isAdmin() || isBranchManagerOf(existing().branchId))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    match /refunds/{refundId} {
+      allow get: if isValidId(refundId) && isVerifiedUser() && (isAdmin() || isBranchManagerOf(existing().branchId));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(refundId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchManagerOf(incoming().branchId))
+        && isValidRefund(incoming())
+        && incoming().approvedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /workerEarnings/{earningId} {
+      allow get: if isValidId(earningId) && isVerifiedUser() && (
+        isAdmin() || existing().workerUid == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.workerUid == request.auth.uid
+      );
+      allow create: if isValidId(earningId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchManagerOf(incoming().branchId))
+        && isValidWorkerEarning(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(earningId)
+        && isAdmin()
+        && isValidWorkerEarning(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['settled', 'settlementId']);
+      allow delete: if false;
+    }
+
+    match /workerAdvances/{advanceId} {
+      allow get: if isValidId(advanceId) && isVerifiedUser() && (
+        isAdmin() || existing().workerUid == request.auth.uid || isBranchManagerOf(existing().branchId)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.workerUid == request.auth.uid
+      );
+      allow create: if isValidId(advanceId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchManagerOf(incoming().branchId))
+        && isValidWorkerAdvance(incoming())
+        && incoming().approvedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(advanceId)
+        && isAdmin()
+        && isValidWorkerAdvance(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['settled', 'settlementId']);
+      allow delete: if false;
+    }
+
+    match /workerSettlements/{settlementId} {
+      allow get: if isValidId(settlementId) && isVerifiedUser() && (
+        isAdmin() || existing().workerUid == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() || resource.data.workerUid == request.auth.uid
+      );
+      allow create: if isValidId(settlementId) && isAdmin() && isValidWorkerSettlement(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(settlementId)
+        && isAdmin()
+        && isValidWorkerSettlement(incoming())
+        && existing().status != 'PAID'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidRef', 'approvedByUid']);
+      allow delete: if false;
+    }
+
+    match /cashReconciliations/{recId} {
+      allow get: if isValidId(recId) && isVerifiedUser() && (isAdmin() || isBranchManagerOf(existing().branchId));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(recId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchManagerOf(incoming().branchId))
+        && isValidCashReconciliation(incoming())
+        && incoming().closedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /branchExpenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isVerifiedUser() && (isAdmin() || isBranchManagerOf(existing().branchId));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(expenseId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchManagerOf(incoming().branchId))
+        && isValidBranchExpense(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /ingredients/{ingredientId} {
+      allow get: if isValidId(ingredientId) && isVerifiedUser();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(ingredientId) && isAdmin() && isValidIngredient(incoming());
+      allow delete: if isValidId(ingredientId) && isAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && isVerifiedUser();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(supplierId) && isAdmin() && isValidSupplier(incoming());
+      allow delete: if isValidId(supplierId) && isAdmin();
+    }
+
+    match /recipes/{recipeId} {
+      allow get: if isValidId(recipeId) && isVerifiedUser();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(recipeId) && isAdmin() && isValidRecipe(incoming());
+      allow delete: if isValidId(recipeId) && isAdmin();
+    }
+
+    match /branchInventory/{inventoryId} {
+      allow get: if isValidId(inventoryId) && isVerifiedUser() && (isAdmin() || isBranchStaffOf(existing().branchId));
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(inventoryId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchStaffOf(incoming().branchId))
+        && isValidBranchInventory(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(inventoryId) && isAdmin();
+    }
+
+    match /inventoryTransactions/{txId} {
+      allow get: if isValidId(txId) && isVerifiedUser() && (isAdmin() || isBranchStaffOf(existing().branchId));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(txId)
+        && isVerifiedUser()
+        && (isAdmin() || isBranchStaffOf(incoming().branchId))
+        && isValidInventoryTransaction(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isVerifiedUser() && (isAdmin() || existing().targetUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (isBootstrappedAdmin() || resource.data.targetUid == request.auth.uid);
+      allow create: if isValidId(notifId)
+        && isVerifiedUser()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().targetUid == request.auth.uid || (incoming().branchId is string && isBranchStaffOf(incoming().branchId)));
+      allow update: if isValidId(notifId) && isVerifiedUser() && (isAdmin() || existing().targetUid == request.auth.uid) && isValidNotification(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FoodFlow",
+  "description": "Multi-branch restaurant ordering, kitchen display, smart dispatch, delivery tracking, inventory, and workforce settlement platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

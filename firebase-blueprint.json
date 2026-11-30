@@ -1,0 +1,607 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Central restaurant brand organization and wallet configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "currencySymbol": { "type": "string", "maxLength": 12 },
+        "city": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 80 },
+        "defaultTaxRate": { "type": "number" },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "supportPhone": { "type": "string", "maxLength": 40 },
+        "easypaisaNumber": { "type": "string", "maxLength": 40 },
+        "easypaisaTitle": { "type": "string", "maxLength": 120 },
+        "jazzcashNumber": { "type": "string", "maxLength": 40 },
+        "jazzcashTitle": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "currency", "defaultTaxRate"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Restaurant store location with delivery fee and radius settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "address": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "deliveryRadiusKm": { "type": "number" },
+        "baseDeliveryFee": { "type": "number" },
+        "perKmDeliveryFee": { "type": "number" },
+        "freeDeliveryThreshold": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "openHours": { "type": "string", "maxLength": 80 },
+        "managerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "name", "code", "address", "lat", "lng", "deliveryRadiusKm", "baseDeliveryFee", "taxRate", "isActive"]
+    },
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Non-PII user role and branch association.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "waiter", "kitchen_staff", "rider", "branch_manager", "super_admin"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "orgId", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "PII-isolated private profile storing email, phone, and saved addresses.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "addresses": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "MenuCategory": {
+      "title": "MenuCategory",
+      "description": "Menu category definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "orgId", "name", "slug", "sortOrder", "isActive"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Authoritative menu product with variants and add-ons.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 500 },
+        "basePrice": { "type": "number" },
+        "prepTimeMinutes": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "dietaryTag": { "type": "string", "maxLength": 40 },
+        "isAvailable": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "variants": { "type": "array" },
+        "addons": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "categoryId", "name", "basePrice", "prepTimeMinutes", "isAvailable"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 120 },
+        "discountType": { "type": "string", "enum": ["PERCENT", "FIXED"] },
+        "discountValue": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "orgId", "code", "discountType", "discountValue", "minOrderAmount", "isActive"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order with strict lifecycle status and server-computed financials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "orderType": { "type": "string", "enum": ["DELIVERY", "PICKUP"] },
+        "status": { "type": "string", "enum": ["NEW", "BRANCH_ACCEPTED", "KITCHEN_QUEUED", "PREPARING", "READY", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COLLECTED", "REJECTED", "CANCELLED", "REFUND_PENDING", "REFUNDED"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "paymentMethod": { "type": "string", "enum": ["COD", "EASYPAISA", "JAZZCASH", "DIGITAL"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PENDING", "PENDING_VERIFICATION", "PAID", "REFUND_PENDING", "REFUNDED"] },
+        "paymentReference": { "type": "string", "maxLength": 128 },
+        "paymentSenderPhone": { "type": "string", "maxLength": 40 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "deliveryLat": { "type": "number" },
+        "deliveryLng": { "type": "number" },
+        "specialInstructions": { "type": "string", "maxLength": 400 },
+        "priority": { "type": "string", "enum": ["NORMAL", "HIGH"] },
+        "kitchenWorkerId": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "prepTimeMinutes": { "type": "number" },
+        "rejectionReason": { "type": "string", "maxLength": 240 },
+        "delayReason": { "type": "string", "maxLength": 240 },
+        "codCollected": { "type": "number" },
+        "codDeposited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "orgId", "branchId", "customerId", "orderType", "status", "items", "subtotal", "totalAmount", "paymentMethod", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "OrderStatusHistory": {
+      "title": "OrderStatusHistory",
+      "description": "Immutable transition history entry for an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "maxLength": 40 },
+        "changedByUid": { "type": "string", "maxLength": 128 },
+        "changedByRole": { "type": "string", "maxLength": 40 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "fromStatus", "toStatus", "changedByUid", "changedByRole", "createdAt"]
+    },
+    "OrderAssignment": {
+      "title": "OrderAssignment",
+      "description": "Worker assignment log for kitchen or delivery tasks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "assignmentType": { "type": "string", "enum": ["KITCHEN", "RIDER"] },
+        "workerId": { "type": "string", "maxLength": 128 },
+        "workerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["ASSIGNED", "ACCEPTED", "REJECTED", "COMPLETED", "REASSIGNED"] },
+        "reason": { "type": "string", "maxLength": 240 },
+        "assignedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "branchId", "assignmentType", "workerId", "status", "assignedByUid", "createdAt"]
+    },
+    "Worker": {
+      "title": "Worker",
+      "description": "Workforce profile for kitchen, waiter, rider, and branch managers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["waiter", "kitchen_staff", "rider", "branch_manager"] },
+        "isAvailable": { "type": "boolean" },
+        "activeTaskCount": { "type": "number" },
+        "baseShiftRate": { "type": "number" },
+        "perOrderIncentive": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "orgId", "branchId", "fullName", "role", "isAvailable", "activeTaskCount", "baseShiftRate", "perOrderIncentive"]
+    },
+    "WorkerShift": {
+      "title": "WorkerShift",
+      "description": "Scheduled shift and attendance record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "workerId": { "type": "string", "maxLength": 128 },
+        "workerUid": { "type": "string", "maxLength": 128 },
+        "shiftDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "CLOCKED_IN", "COMPLETED", "ABSENT"] },
+        "clockInAt": { "type": "string", "format": "date-time" },
+        "clockOutAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "workerId", "shiftDate", "status"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Immutable customer payment transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "method": { "type": "string", "enum": ["COD", "EASYPAISA", "JAZZCASH", "DIGITAL"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "PENDING_VERIFICATION", "VERIFIED", "FAILED"] },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "gatewayRef": { "type": "string", "maxLength": 128 },
+        "senderPhone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "orderId", "method", "amount", "status", "idempotencyKey", "createdAt"]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Immutable refund ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "status": { "type": "string", "enum": ["PENDING", "PROCESSED"] },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "orderId", "amount", "reason", "status", "approvedByUid", "createdAt"]
+    },
+    "WorkerEarning": {
+      "title": "WorkerEarning",
+      "description": "Immutable worker earning accrual entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "workerId": { "type": "string", "maxLength": 128 },
+        "workerUid": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["BASE_WAGE", "SHIFT_WAGE", "ORDER_INCENTIVE", "TIP", "BONUS", "REVERSAL"] },
+        "amount": { "type": "number" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 200 },
+        "settled": { "type": "boolean" },
+        "settlementId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "workerId", "type", "amount", "settled", "createdAt"]
+    },
+    "WorkerAdvance": {
+      "title": "WorkerAdvance",
+      "description": "Immutable advance or approved deduction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "workerId": { "type": "string", "maxLength": 128 },
+        "workerUid": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["ADVANCE", "APPROVED_DEDUCTION"] },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "settled": { "type": "boolean" },
+        "settlementId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "workerId", "type", "amount", "reason", "approvedByUid", "settled", "createdAt"]
+    },
+    "WorkerSettlement": {
+      "title": "WorkerSettlement",
+      "description": "Weekly worker payroll settlement record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "workerId": { "type": "string", "maxLength": 128 },
+        "workerUid": { "type": "string", "maxLength": 128 },
+        "workerName": { "type": "string", "maxLength": 120 },
+        "periodStart": { "type": "string", "maxLength": 20 },
+        "periodEnd": { "type": "string", "maxLength": 20 },
+        "grossEarnings": { "type": "number" },
+        "totalAdvances": { "type": "number" },
+        "netPayable": { "type": "number" },
+        "status": { "type": "string", "enum": ["DRAFT", "APPROVED", "PAID"] },
+        "paidRef": { "type": "string", "maxLength": 128 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "workerId", "periodStart", "periodEnd", "grossEarnings", "totalAdvances", "netPayable", "status", "createdAt"]
+    },
+    "CashReconciliation": {
+      "title": "CashReconciliation",
+      "description": "Daily branch closing and COD reconciliation record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "businessDate": { "type": "string", "maxLength": 20 },
+        "expectedCash": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "variance": { "type": "number" },
+        "digitalTotal": { "type": "number" },
+        "refundTotal": { "type": "number" },
+        "expensesTotal": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "closedByUid": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "businessDate", "expectedCash", "countedCash", "variance", "closingBalance", "closedByUid", "createdAt"]
+    },
+    "BranchExpense": {
+      "title": "BranchExpense",
+      "description": "Operational expense recorded at branch or head office.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "amount": { "type": "number" },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "category", "amount", "recordedByUid", "createdAt"]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Master ingredient definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "unitCost": { "type": "number" },
+        "reorderPoint": { "type": "number" }
+      },
+      "required": ["id", "orgId", "name", "unit", "unitCost", "reorderPoint"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Ingredient supplier directory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "leadTimeDays": { "type": "number" }
+      },
+      "required": ["id", "orgId", "name", "phone"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Product ingredient bill-of-materials for automatic deduction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" }
+      },
+      "required": ["id", "orgId", "productId", "items"]
+    },
+    "BranchInventory": {
+      "title": "BranchInventory",
+      "description": "Per-branch ingredient stock level.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "ingredientId": { "type": "string", "maxLength": 128 },
+        "ingredientName": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "quantityOnHand": { "type": "number" },
+        "reorderPoint": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "ingredientId", "quantityOnHand", "reorderPoint"]
+    },
+    "InventoryTransaction": {
+      "title": "InventoryTransaction",
+      "description": "Immutable stock ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "ingredientId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["PURCHASE_RECEIPT", "RECIPE_DEDUCTION", "REVERSAL_RESTOCK", "TRANSFER_IN", "TRANSFER_OUT", "WASTAGE", "RECONCILIATION_ADJ"] },
+        "quantityDelta": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "branchId", "ingredientId", "type", "quantityDelta", "actorUid", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "actorUid", "action", "entityType", "entityId", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User or branch notification entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 320 },
+        "type": { "type": "string", "maxLength": 40 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "title", "body", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Central brand settings and mobile wallet configuration."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Store location and delivery zone configuration."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public role and branch mapping for authenticated users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "PII-isolated profile document."
+    },
+    "/menuCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/MenuCategory" },
+      "description": "Food categories."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Authoritative menu catalog."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Discount coupons."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders."
+    },
+    "/orders/{orderId}/statusHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/OrderStatusHistory" },
+      "description": "Immutable order status transition log."
+    },
+    "/orders/{orderId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/OrderAssignment" },
+      "description": "Kitchen and rider assignment log."
+    },
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/Worker" },
+      "description": "Workforce roster."
+    },
+    "/workerShifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/WorkerShift" },
+      "description": "Scheduled shifts and attendance."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Immutable payment ledger."
+    },
+    "/refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/Refund" },
+      "description": "Immutable refund ledger."
+    },
+    "/workerEarnings/{earningId}": {
+      "schema": { "$ref": "#/entities/WorkerEarning" },
+      "description": "Immutable worker earning accrual entries."
+    },
+    "/workerAdvances/{advanceId}": {
+      "schema": { "$ref": "#/entities/WorkerAdvance" },
+      "description": "Immutable worker advances and deductions."
+    },
+    "/workerSettlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/WorkerSettlement" },
+      "description": "Weekly worker payroll settlements."
+    },
+    "/cashReconciliations/{recId}": {
+      "schema": { "$ref": "#/entities/CashReconciliation" },
+      "description": "Daily branch closing and COD reconciliation."
+    },
+    "/branchExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/BranchExpense" },
+      "description": "Branch operating expenses."
+    },
+    "/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Master ingredient definitions."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Supplier records."
+    },
+    "/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "Product ingredient recipes."
+    },
+    "/branchInventory/{inventoryId}": {
+      "schema": { "$ref": "#/entities/BranchInventory" },
+      "description": "Branch-level ingredient stock."
+    },
+    "/inventoryTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/InventoryTransaction" },
+      "description": "Immutable inventory movement log."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable platform audit log."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Operational and customer notifications."
+    }
+  }
+}
